@@ -11,6 +11,7 @@ description: Secret Radar, the user's personal knowledge base and secret store, 
 - `kb get group/name`: prints the value.
 - `kb set group/name`: value on stdin. `kb rm group/name`: delete.
 - `kb ui`: opens the user's web page to browse, add, edit and delete (http://127.0.0.1:7788/, always running as the systemd user service `secret-radar`). It is for the user: do not read secrets through it, use the commands above.
+- `kb backup`, `kb restore <file>`: encrypted backup. They ask the user for a passphrase in a window: tell the user to run them, and never ask for the passphrase.
 
 `[secret: group/name]` in a note marks a value kept in the store. Some entries are several lines (host, user, password together): these need `kb get`.
 Names with a colon (`everlevel/.env:DATABASE_URL`) are read live from the project file; change them there.

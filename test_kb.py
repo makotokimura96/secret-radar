@@ -90,6 +90,44 @@ try:
         assert note("## d2\n\ntwo\n", "") == 200 and f.read_text() == "# g\n\n## d1\n\nONE\n"
         assert note("## d1\n\nONE\n", "") == 200 and not list(kb.NOTES.iterdir())
     server.shutdown()
+
+    with tempfile.TemporaryDirectory() as tmp:
+        base = ["gpg", "--quiet", "--homedir", tmp, "--batch", "--pinentry-mode", "loopback", "--passphrase"]
+        kb.GPG = [*base, "test"]
+        kb.NOTES = Path(tmp) / "k"
+        kb.NOTES.mkdir()
+        (kb.NOTES / "g.md").write_text("# g\n\n## d\n\nghi chú\n")
+        kb.stored_names = lambda: [name]
+        kb.cmd_backup(tmp)
+        file, = Path(tmp).glob("secret-radar-*.gpg")
+        assert b"line1" not in file.read_bytes() and file.stat().st_mode & 0o77 == 0
+        (kb.NOTES / "g.md").unlink()
+        kb.cmd_rm(name)
+        kb.cmd_restore(str(file))
+        assert (kb.NOTES / "g.md").read_text() == "# g\n\n## d\n\nghi chú\n" and kb.find(name) == "line1\nline 2"
+        (kb.NOTES / "g.md").write_text("newer")
+        kb.store(name, "newer")
+        kb.cmd_restore(str(file))
+        assert (kb.NOTES / "g.md").read_text() == kb.find(name) == "newer"
+        evil = Path(tmp) / "evil.gpg"
+        kb.gpg("--symmetric", "--output", str(evil), data=json.dumps({"notes": {"ok": "x", "../out": "x"}, "secrets": {}}).encode())
+        try:
+            kb.cmd_restore(str(evil))
+            raise AssertionError("a path outside the notes folder was accepted")
+        except SystemExit:
+            assert not (Path(tmp) / "out.md").exists() and not (kb.NOTES / "ok.md").exists()
+        saved = file.read_bytes()
+        for broken in ([*base, "wrong"], ["false"]):
+            kb.GPG = broken
+            for command in (lambda: kb.cmd_restore(str(file)), *([lambda: kb.cmd_backup(tmp)] if broken == ["false"] else [])):
+                try:
+                    command()
+                    raise AssertionError("a gpg failure was ignored")
+                except SystemExit:
+                    pass
+        assert file.read_bytes() == saved and not list(Path(tmp).glob(".kb-backup-*"))
+        subprocess.run(["gpgconf", "--homedir", tmp, "--kill", "gpg-agent"])
+        kb.store(name, "line1\nline 2")
     assert run("run", f"X={name}", "--", "sh", "-c", 'test "$X" = "line1\nline 2"').returncode == 0
 finally:
     assert run("rm", name).returncode == 0

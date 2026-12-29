@@ -47,11 +47,21 @@ Then ask as usual, with no command to type: "is my Cloudflare token still valid?
 
 The skill also tells it to ask before using production secrets, never to write a secret in a note, code or commit, and to add or delete secrets only when you ask. These are instructions, not a lock: an agent running as you can still read every secret. To save something new, say "save this in kb".
 
+## Back up
+
+```bash
+kb backup                  # ~/backup/secret-radar-<date>.gpg
+kb backup /media/me/usb    # or straight to another disk
+kb restore <file>          # adds what is missing, never overwrites
+```
+
+The file holds the notes and the stored secrets, encrypted with a passphrase you choose. **Without the passphrase nobody can open it**, so keep it somewhere other than this computer, and keep a copy of the file there too. Project secrets (`.env`...) are not included. `gpg --decrypt <file>` reads a backup without Secret Radar.
+
 ## Security
 
 - The server listens on 127.0.0.1 only. Every data request needs the token in `.ui-token` (created on first start, mode 600), which `kb ui` hands to the browser.
 - Anyone using your unlocked session can read the secrets, and so can any program running as you.
-- Edits and deletions cannot be undone, and nothing is backed up.
+- Edits and deletions cannot be undone: only a backup brings them back.
 
 ## Test
 

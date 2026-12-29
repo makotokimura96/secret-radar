@@ -7,6 +7,8 @@
   kb get group/name                    print one secret
   kb set group/name                    add or replace a secret (prompt, or value on stdin)
   kb rm group/name                     delete a secret
+  kb backup [file or folder]           save notes and stored secrets to one encrypted file (asks for a passphrase)
+  kb restore file                      add back what is missing from a backup, never overwrites
   kb ui                                open the web page to browse and edit notes and secrets
   kb serve                             the server behind it (run by the systemd user service secret-radar)
 
@@ -15,7 +17,7 @@ Secrets:         GNOME keyring (encrypted), also visible in the "Passwords and K
 Project secrets: read live from ~/Working and ~/Downloads projects, never copied:
                  <project>/<file>:<KEY>, e.g. everlevel/.env:DATABASE_URL (read-only here)
 """
-import getpass, hmac, inspect, json, os, re, secrets, subprocess, sys, tempfile, threading, webbrowser
+import datetime, getpass, hmac, inspect, json, os, re, secrets, subprocess, sys, tempfile, threading, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlsplit
@@ -24,6 +26,7 @@ HOME = Path(__file__).resolve().parent
 NOTES = HOME / "knowledge"
 TOKEN_FILE = HOME / ".ui-token"
 PORT = 7788
+GPG = ["gpg", "--quiet"]
 ROOTS = [Path.home() / "Working", Path.home() / "Downloads"]
 PROJECT_FILES = [".env", ".env.local", ".env.docker", "auth.json", "src/auth.json", "app/etc/env.php"]
 SECRET_KEY = re.compile(r"key|secret|token|pass|pwd|dsn|user|credential|bearer", re.I)
@@ -241,6 +244,62 @@ def cmd_run(*args):
         die(f"{command[0]}: {e.strerror}")
 
 
+def gpg(*args, data=None):
+    done = subprocess.run([*GPG, *args], input=data, stdout=subprocess.PIPE)
+    if done.returncode:
+        die("gpg failed or was cancelled, nothing changed")
+    return done.stdout
+
+
+def cmd_backup(path=None):
+    name = f"secret-radar-{datetime.date.today()}.gpg"
+    path = Path(path) if path else Path.home() / "backup" / name
+    if path.is_dir():
+        path /= name
+    path.parent.mkdir(parents=True, exist_ok=True)
+    notes = {f.stem: f.read_text() for f in sorted(NOTES.glob("*.md"))}
+    stored = {n: lookup(n) for n in stored_names()}
+    data = json.dumps({"notes": notes, "secrets": stored}, ensure_ascii=False).encode()
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=".kb-backup-")
+    os.close(fd)
+    try:
+        gpg("--yes", "--symmetric", "--cipher-algo", "AES256", "--output", tmp, data=data)
+        # read it back before it replaces an older backup
+        if gpg("--decrypt", tmp) != data:
+            die("the backup could not be read back, nothing saved")
+        os.replace(tmp, path)
+    finally:
+        Path(tmp).unlink(missing_ok=True)
+    print(f"saved {len(notes)} note files and {len(stored)} secrets to {path}")
+
+
+def cmd_restore(path):
+    data = json.loads(gpg("--decrypt", path))
+    # a backup made by someone else must not write outside the notes folder
+    if any("/" in group for group in data["notes"]):
+        die("this backup has an invalid note name, nothing restored")
+    NOTES.mkdir(mode=0o700, exist_ok=True)
+    added, kept = 0, []
+    for group, text in data["notes"].items():
+        f = NOTES / f"{group}.md"
+        if not f.exists():
+            f.touch(0o600)
+            f.write_text(text)
+            added += 1
+        elif f.read_text() != text:
+            kept.append(f"note    {group}")
+    for name, value in data["secrets"].items():
+        now = find(name)
+        if now is None:
+            store(name, value)
+            added += 1
+        elif now != value:
+            kept.append(f"secret  {name}")
+    print(f"added {added}")
+    if kept:
+        print("different from the backup, left as they are now:", *kept, sep="\n")
+
+
 def ui_token():
     """Kept on disk so that a bookmarked page still works after a restart."""
     if not TOKEN_FILE.exists():
@@ -348,7 +407,7 @@ def cmd_ui():
 
 
 COMMANDS = {"ls": cmd_ls, "search": cmd_search, "get": lambda p: print(lookup(p)),
-            "set": cmd_set, "rm": cmd_rm, "run": cmd_run, "ui": cmd_ui, "serve": cmd_serve}
+            "set": cmd_set, "rm": cmd_rm, "run": cmd_run, "backup": cmd_backup, "restore": cmd_restore, "ui": cmd_ui, "serve": cmd_serve}
 
 if __name__ == "__main__":
     if len(sys.argv) < 2 or sys.argv[1] not in COMMANDS:
