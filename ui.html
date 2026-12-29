@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="vi">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Secret Radar</title>
+<link rel="icon" type="image/svg+xml" href="/favicon.svg">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f4f6f8; --panel: #fff; --ink: #18212c; --soft: #5a6776; --line: #dbe1e8;
+  --pick: #18212c; --pick-ink: #fff; --key: #7a4d00; --key-bg: #fff0cc; --hit: #ffe27a; --bad: #a3201a;
+  --mono: ui-monospace, "JetBrains Mono", "Ubuntu Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root {
+  --bg: #11161c; --panel: #181f27; --ink: #e4eaf1; --soft: #93a1b1; --line: #2a3440;
+  --pick: #e4eaf1; --pick-ink: #11161c; --key: #ffcf70; --key-bg: #3a2d10; --hit: #6b5200; --bad: #ff9a92;
+} }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, sans-serif; }
+.app { display: grid; grid-template-columns: 270px minmax(0, 1fr); min-height: 100vh; }
+nav { border-right: 1px solid var(--line); padding: 16px 12px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
+input { width: 100%; padding: 9px 11px; font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 7px; }
+.brand { display: flex; gap: 9px; align-items: center; margin: 0 4px 14px; font-weight: 650; }
+nav h2 { margin: 20px 8px 4px; font-size: 13px; font-weight: 600; color: var(--soft); }
+nav button { display: flex; justify-content: space-between; gap: 8px; width: 100%; padding: 5px 8px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+nav button span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+nav button span:last-child { color: var(--key); font-variant-numeric: tabular-nums; }
+nav button:hover { background: var(--line); }
+nav button[aria-current] { background: var(--pick); color: var(--pick-ink); }
+nav button[aria-current] span:last-child { color: inherit; }
+main { padding: 26px clamp(16px, 4vw, 48px) 80px; max-width: 1080px; min-width: 0; }
+h1 { margin: 0 0 18px; font-size: 25px; line-height: 1.2; overflow-wrap: anywhere; }
+h3 { margin: 26px 0 6px; font-size: 14px; font-weight: 600; }
+h3 small { margin-left: 8px; font-weight: 400; color: var(--soft); }
+.secrets { margin: 0 0 30px; padding: 0; list-style: none; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; }
+.secrets li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 6px; align-items: center; padding: 6px 8px 6px 14px; }
+.secrets li + li { border-top: 1px solid var(--line); }
+.name { overflow-wrap: anywhere; }
+.act { padding: 4px 10px; font: inherit; font-size: 13px; color: var(--key); background: var(--key-bg); border: 0; border-radius: 6px; cursor: pointer; }
+.acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.quiet { padding: 4px 8px; font: inherit; font-size: 13px; color: var(--soft); background: none; border: 0; border-radius: 6px; cursor: pointer; }
+.quiet:hover { background: var(--line); color: var(--ink); }
+.head { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; justify-content: space-between; margin: 0 0 18px; }
+.head h1 { margin: 0; }
+.head h3 { margin: 0; }
+section .head { margin: 26px 0 6px; }
+dialog { width: min(760px, calc(100vw - 24px)); padding: 20px 22px; color: inherit; background: var(--panel); border: 1px solid var(--line); border-radius: 11px; }
+dialog::backdrop { background: rgb(0 0 0 / .45); }
+dialog h2 { margin: 0 0 14px; font-size: 19px; }
+dialog label { display: block; margin: 0 0 12px; font-size: 13px; color: var(--soft); }
+dialog input, dialog textarea { display: block; margin-top: 4px; color: var(--ink); background: var(--bg); font-size: 15px; }
+dialog [readonly] { color: var(--soft); }
+textarea { width: 100%; max-height: 48vh; padding: 9px 11px; font: 13.5px/1.6 var(--mono); border: 1px solid var(--line); border-radius: 7px; resize: vertical; tab-size: 4; }
+.value { grid-column: 1 / -1; margin: 2px 0 6px; padding: 8px 10px; font: 13px/1.55 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; background: var(--bg); border-radius: 6px; }
+.note { margin: 0; font: 13.5px/1.65 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
+.chip { padding: 0 7px; font: inherit; color: var(--key); background: var(--key-bg); border: 0; border-radius: 5px; cursor: pointer; }
+mark { background: var(--hit); color: inherit; border-radius: 2px; }
+.muted { color: var(--soft); } .bad { color: var(--bad); }
+:focus-visible { outline: 2px solid var(--key); outline-offset: 2px; }
+.secrets + .muted { margin: -20px 0 30px; font-size: 13px; }
+#toast { position: fixed; right: 20px; bottom: 20px; padding: 9px 14px; background: var(--pick); color: var(--pick-ink); border-radius: 7px; }
+#toast:empty { display: none; }
+@media (max-width: 720px) { .app { display: block; } nav { position: static; height: auto; max-height: 45vh; border: 0; border-bottom: 1px solid var(--line); } .secrets li { grid-template-columns: minmax(0, 1fr); } }
+</style>
+<div class="app">
+  <nav aria-label="Nhóm">
+    <p class="brand"><img src="/favicon.svg" alt="" width="26" height="26">Secret Radar</p>
+    <input id="q" type="search" placeholder="Tìm trong note và tên secret" aria-label="Tìm trong note và tên secret">
+    <div id="groups"></div>
+  </nav>
+  <main id="main"><p class="muted">Đang đọc dữ liệu…</p></main>
+</div>
+<div id="toast" role="status"></div>
+<dialog id="box" aria-labelledby="boxTitle"><form id="form" autocomplete="off"></form></dialog>
+<datalist id="known"></datalist>
+<script>
+const $ = id => document.getElementById(id)
+const fresh = location.hash.match(/^#t=(.+)/)
+if (fresh) { localStorage.kbToken = fresh[1]; history.replaceState(null, '', '/') }
+
+const el = (tag, props = {}, ...kids) => {
+  const e = Object.assign(document.createElement(tag), props)
+  e.append(...kids)
+  return e
+}
+async function api(path, body) {
+  const r = await fetch(path, { method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { 'X-KB-Token': localStorage.kbToken || '' } })
+  if (r.ok) return r.json()
+  if (r.status === 403) throw Error('Trình duyệt này chưa được cấp quyền. Chạy "kb ui" trong terminal một lần.')
+  if (r.status === 404) throw Error('Không thấy dữ liệu này. Tải lại trang rồi thử lại.')
+  if (r.status === 409) throw Error(path === '/api/note' ? 'Note này vừa bị sửa ở nơi khác. Chép lại phần bạn viết, tải lại trang rồi sửa tiếp.' : 'Đã có secret tên này. Dùng nút Sửa của nó.')
+  throw Error('Không làm được: ' + (await r.json()).error)
+}
+const say = e => e instanceof TypeError ? 'Mất kết nối. Chạy lại "kb ui" trong terminal.' : e.message
+let timer
+function toast(text) { $('toast').textContent = text; clearTimeout(timer); timer = setTimeout(() => $('toast').textContent = '', 2500) }
+
+// accent-insensitive, one output character per input character so positions stay valid
+const fold = s => [...s.normalize('NFC')].map(c => c.length > 1 ? c : (c.normalize('NFD')[0].toLowerCase()[0]).replace('đ', 'd')).join('')
+const groupOf = name => name.split('/')[0]
+let notes, names, current, query = ''
+
+function text(s) {
+  s = s.normalize('NFC')
+  if (!query) return [s]
+  const out = [], f = fold(s)
+  let at = 0, i
+  while ((i = f.indexOf(query, at)) >= 0) { out.push(s.slice(at, i), el('mark', {}, s.slice(i, i + query.length))); at = i + query.length }
+  return [...out, s.slice(at)]
+}
+const value = name => api('/api/secret?name=' + encodeURIComponent(name)).then(r => r.value)
+
+function secretRow(name, full) {
+  const show = el('button', { className: 'act', textContent: 'Hiện' })
+  const copy = el('button', { className: 'act', textContent: 'Chép' })
+  show.setAttribute('aria-label', 'Hiện ' + name); copy.setAttribute('aria-label', 'Chép ' + name)
+  const acts = el('span', { className: 'acts' }, show, copy)
+  if (!name.includes(':')) acts.append(quiet('Sửa', name, () => editSecret(name)), quiet('Xóa', name, () => deleteSecret(name)))
+  const row = el('li', {}, el('span', { className: 'name' }, ...text(full ? name : name.slice(groupOf(name).length + 1))), acts)
+  row.dataset.name = name
+  show.onclick = async () => {
+    const open = row.querySelector('.value')
+    if (open) { open.remove(); show.textContent = 'Hiện'; return }
+    try { row.append(el('pre', { className: 'value' }, await value(name))); show.textContent = 'Ẩn' } catch (e) { toast(say(e)) }
+  }
+  copy.onclick = async () => {
+    try { await navigator.clipboard.writeText(await value(name)); toast('Đã chép') } catch (e) { toast(say(e)) }
+  }
+  return row
+}
+const secretList = (list, full) => [el('ul', { className: 'secrets' }, ...list.map(n => secretRow(n, full))),
+  ...(list.some(n => n.includes(':')) ? [el('p', { className: 'muted' }, 'Secret có dấu ":" đọc thẳng từ file của dự án. Muốn đổi thì sửa trong file đó.')] : [])]
+function quiet(label, what, onclick) {
+  const b = el('button', { className: 'quiet', textContent: label, onclick })
+  b.setAttribute('aria-label', label + ' ' + what)
+  return b
+}
+
+// --- add, edit, delete ---
+const box = $('box'), form = $('form')
+const filled = () => [...form.querySelectorAll('input, textarea')].some(f => f.value !== f.defaultValue)
+const mayClose = () => !filled() || confirm('Bỏ những gì bạn vừa gõ?')
+box.oncancel = e => { if (!mayClose()) e.preventDefault() }
+addEventListener('beforeunload', e => { if (box.open && filled()) e.preventDefault() })
+
+// fields: [name, label, value, properties]; save(values) sends them
+function ask(title, hint, fields, save) {
+  const bad = el('p', { className: 'bad' }), ok = el('button', { className: 'act', textContent: 'Lưu' })
+  bad.setAttribute('role', 'alert')
+  form.replaceChildren(el('h2', { id: 'boxTitle' }, title),
+    ...fields.map(([name, label, value, { area, list, ...props } = {}]) => {
+      const f = el(area ? 'textarea' : 'input', { name, defaultValue: value, required: true, spellcheck: false, ...props })
+      if (area) f.rows = area
+      if (list) f.setAttribute('list', list)
+      return el('label', {}, label, f)
+    }),
+    el('p', { className: 'muted' }, hint), bad,
+    el('span', { className: 'acts' }, ok, el('button', { type: 'button', className: 'quiet', textContent: 'Hủy', onclick: () => mayClose() && box.close() })))
+  form.onsubmit = async e => {
+    e.preventDefault()
+    ok.disabled = true; bad.textContent = ''
+    try { await save(Object.fromEntries(new FormData(form))) } catch (e) { bad.textContent = say(e); ok.disabled = false; return }
+    form.replaceChildren(); box.close()
+    await refresh('Đã lưu')
+  }
+  box.showModal()
+  ;(form.querySelector('textarea:not(:placeholder-shown)') || form.querySelector('input:not([readonly]), textarea')).focus()
+}
+async function refresh(done) {
+  const y = scrollY
+  try { await load(); scrollTo(0, y); toast(done) } catch (e) { toast(say(e)) }
+}
+const addSecret = () => ask('Thêm secret', 'Tên có dạng nhóm/tên, chỉ gồm chữ không dấu, số và . _ -', [
+  ['name', 'Tên', current + '/', { pattern: '[A-Za-z0-9_.\\-]+/[A-Za-z0-9_.\\-]+' }], ['value', 'Giá trị', '', { area: 4 }]],
+  async v => { await api('/api/secret/add', v); current = groupOf(v.name) })
+async function editSecret(name) {
+  let old
+  try { old = await value(name) } catch (e) { return toast(say(e)) }
+  ask('Sửa secret', 'Giá trị cũ sẽ bị thay, không lấy lại được.', [['name', 'Tên', name, { readOnly: true }], ['value', 'Giá trị', old, { area: 6 }]],
+    v => api('/api/secret/edit', v))
+}
+async function deleteSecret(name) {
+  const used = Object.values(notes).flatMap(sections).filter(s => s.raw.includes(`[secret: ${name}]`)).length
+  if (!confirm(`Xóa secret ${name}?\nKhông lấy lại được.` + (used ? `\n${used} đoạn note đang nhắc tới nó.` : ''))) return
+  try { await api('/api/secret/delete', { name }) } catch (e) { return toast(say(e)) }
+  refresh('Đã xóa')
+}
+const today = () => new Date().toLocaleDateString('sv')
+const noteHint = 'Đừng gõ mật khẩu vào note. Hãy thêm secret, rồi ghi [secret: nhóm/tên] ở đây.'
+const asNote = v => `## ${v.head.trim()}\n\n${v.body.replace(/^\s*\n/, '')}`
+const addNote = () => ask('Thêm note', noteHint, [
+  ['group', 'Nhóm (gõ tên mới để tạo nhóm)', current, { list: 'known', pattern: '[A-Za-z0-9_][A-Za-z0-9_.\\-]*' }],
+  ['head', 'Ngày hoặc tiêu đề', today()], ['body', 'Nội dung', '', { area: 14 }]],
+  async v => { await api('/api/note', { group: v.group, old: '', new: asNote(v) }); current = v.group })
+const editNote = (group, s) => ask('Sửa note', noteHint, [
+  ['head', 'Ngày hoặc tiêu đề', s.head], ['body', 'Nội dung', s.body, { area: 18 }]],
+  v => api('/api/note', { group, old: s.raw, new: asNote(v) }))
+async function deleteNote(group, s) {
+  if (!confirm(`Xóa đoạn note "${s.head}" trong nhóm ${group}?\nKhông lấy lại được.`)) return
+  try { await api('/api/note', { group, old: s.raw, new: '' }) } catch (e) { return toast(say(e)) }
+  refresh('Đã xóa')
+}
+
+function noteBody(body) {
+  const pre = el('pre', { className: 'note' })
+  body.split(/\[secret: ([^\]]+)\]/).forEach((part, i) => {
+    if (i % 2 === 0) return pre.append(...text(part))
+    pre.append(el('button', { className: 'chip', textContent: '🔑 ' + part.slice(groupOf(part).length + 1), title: 'Tới secret ' + part, onclick: () => goTo(part) }))
+  })
+  return pre
+}
+const parts = md => md.split(/^(?=## )/m)
+// raw is the exact text in the file: the server uses it to find the section again
+const sections = md => parts(md).filter(p => p.startsWith('## ')).map(raw => {
+  const [head, ...body] = raw.slice(3).split('\n')
+  return { raw, head, body: body.join('\n').replace(/^\s*\n/, '').trimEnd() }
+})
+// text before the first dated heading (after the title line) is kept too
+const intro = md => parts(md).filter(p => !p.startsWith('## ')).join('').replace(/^# .*\n?/, '').trim()
+function sectionView(s, group, full) {
+  const [, date, source] = s.head.match(/^(.*?)(?:\s*\((.*)\))?$/)
+  const head = el('div', { className: 'head' }, el('h3', {}, date, el('small', {}, [full && group, source].filter(Boolean).join(', '))))
+  if (s.raw) head.append(el('span', { className: 'acts' }, quiet('Sửa', 'note ' + s.head, () => editNote(group, s)), quiet('Xóa', 'note ' + s.head, () => deleteNote(group, s))))
+  return el('section', {}, head, noteBody(s.body))
+}
+
+function goTo(name) {
+  $('q').value = ''; query = ''
+  open(groupOf(name))
+  const row = [...document.querySelectorAll('.secrets li')].find(r => r.dataset.name === name)
+  if (!row) return toast('Secret này không còn trong kho')
+  row.scrollIntoView({ block: 'center' }); row.querySelector('button').focus()
+}
+function open(group) {
+  const list = names.filter(n => groupOf(n) === group), md = notes[group]
+  const view = [el('div', { className: 'head' }, el('h1', {}, group), el('span', { className: 'acts' },
+    el('button', { className: 'act', textContent: 'Thêm note', onclick: addNote }), el('button', { className: 'act', textContent: 'Thêm secret', onclick: addSecret })))]
+  if (list.length) view.push(...secretList(list))
+  if (md) view.push(...(intro(md) ? [noteBody(intro(md))] : []), ...sections(md).map(s => sectionView(s, group)))
+  else view.push(el('p', { className: 'muted' }, 'Nhóm này chưa có note.'))
+  current = group
+  $('main').replaceChildren(...view)
+  document.title = group + ' - Secret Radar'
+  document.querySelectorAll('nav button').forEach(b => b.dataset.group === group ? b.setAttribute('aria-current', 'page') : b.removeAttribute('aria-current'))
+  history.replaceState(null, '', '#' + encodeURIComponent(group))
+  scrollTo(0, 0)
+}
+function search() {
+  query = fold($('q').value.trim())
+  if (query.length < 2) { query = ''; return open(current) }
+  const list = names.filter(n => fold(n).includes(query))
+  const found = Object.entries(notes).flatMap(([g, md]) => [{ head: '', body: intro(md) }, ...sections(md)].filter(s => fold(s.head + '\n' + s.body).includes(query)).map(s => [s, g]))
+  const view = [el('h1', {}, `${list.length} secret, ${found.length} đoạn note`)]
+  if (list.length) view.push(...secretList(list, true))
+  view.push(...found.slice(0, 200).map(([s, g]) => sectionView(s, g, true)))
+  if (found.length > 200) view.push(el('p', { className: 'muted' }, 'Chỉ hiện 200 đoạn đầu. Gõ thêm để thu hẹp.'))
+  if (!list.length && !found.length) view.push(el('p', { className: 'muted' }, 'Không thấy gì. Thử từ ngắn hơn, không cần gõ dấu.'))
+  $('main').replaceChildren(...view)
+}
+const firstGroup = () => document.querySelector('nav button').dataset.group
+
+async function load() {
+  ({ notes, secrets: names } = await api('/api/index'))
+  const projects = new Set(names.filter(n => n.includes(':')).map(groupOf))
+  const groups = [...new Set([...Object.keys(notes), ...names.map(groupOf)])].sort((a, b) => a.localeCompare(b))
+  $('known').replaceChildren(...groups.map(g => el('option', { value: g })))
+  $('groups').replaceChildren()
+  const kind = g => g.startsWith('old-') ? 'Công ty cũ' : projects.has(g) ? 'Dự án' : 'Chủ đề'
+  for (const title of ['Chủ đề', 'Dự án', 'Công ty cũ']) {
+    const own = groups.filter(g => kind(g) === title)
+    if (own.length) $('groups').append(el('h2', {}, title), ...own.map(g => {
+      const count = names.filter(n => groupOf(n) === g).length
+      const b = el('button', { onclick: () => { $('q').value = ''; query = ''; open(g) } }, el('span', {}, g), el('span', { title: count + ' secret' }, count || ''))
+      b.dataset.group = g
+      return b
+    }))
+  }
+  // no group at all: open an empty one so that the add buttons are there
+  if (!groups.includes(current)) current = groups.length ? firstGroup() : 'misc'
+  query ? search() : open(current)
+}
+async function start() {
+  current = decodeURIComponent(location.hash.slice(1))
+  await load()
+  $('q').oninput = search
+  $('q').focus()
+}
+start().catch(e => $('main').replaceChildren(el('p', { className: 'bad' }, say(e))))
+</script>
+</html>

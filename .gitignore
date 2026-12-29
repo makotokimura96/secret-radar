@@ -1,0 +1,4 @@
+# personal notes and the page access token: never publish
+/knowledge/
+/.ui-token
+__pycache__/
