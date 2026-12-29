@@ -116,6 +116,13 @@ try:
             raise AssertionError("a path outside the notes folder was accepted")
         except SystemExit:
             assert not (Path(tmp) / "out.md").exists() and not (kb.NOTES / "ok.md").exists()
+        forged = Path(tmp) / "forged.gpg"
+        kb.gpg("--store", "--output", str(forged), data=json.dumps({"notes": {"ok": "x"}, "secrets": {}}).encode())
+        try:
+            kb.cmd_restore(str(forged))
+            raise AssertionError("an unencrypted backup was accepted")
+        except SystemExit:
+            assert not (kb.NOTES / "ok.md").exists()
         saved = file.read_bytes()
         for broken in ([*base, "wrong"], ["false"]):
             kb.GPG = broken

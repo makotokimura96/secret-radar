@@ -251,6 +251,15 @@ def gpg(*args, data=None):
     return done.stdout
 
 
+def decrypt(path):
+    # gpg also "decrypts" a file that was never encrypted, without asking for the passphrase
+    with tempfile.NamedTemporaryFile("r") as status:
+        data = gpg("--status-file", status.name, "--decrypt", path)
+        if "[GNUPG:] DECRYPTION_OKAY" not in status.read().splitlines():
+            die("this file is not encrypted, so it is not one of your backups: nothing restored")
+    return data
+
+
 def cmd_backup(path=None):
     name = f"secret-radar-{datetime.date.today()}.gpg"
     path = Path(path) if path else Path.home() / "backup" / name
@@ -265,7 +274,7 @@ def cmd_backup(path=None):
     try:
         gpg("--yes", "--symmetric", "--cipher-algo", "AES256", "--output", tmp, data=data)
         # read it back before it replaces an older backup
-        if gpg("--decrypt", tmp) != data:
+        if decrypt(tmp) != data:
             die("the backup could not be read back, nothing saved")
         os.replace(tmp, path)
     finally:
@@ -274,7 +283,7 @@ def cmd_backup(path=None):
 
 
 def cmd_restore(path):
-    data = json.loads(gpg("--decrypt", path))
+    data = json.loads(decrypt(path))
     # a backup made by someone else must not write outside the notes folder
     if any("/" in group for group in data["notes"]):
         die("this backup has an invalid note name, nothing restored")
