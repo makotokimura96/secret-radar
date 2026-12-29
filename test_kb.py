@@ -1,5 +1,6 @@
 """Run: /usr/bin/python3 test_kb.py  (uses fake data, plus one temporary keyring item)"""
 import http.client, importlib.machinery, importlib.util, json, subprocess, tempfile, threading
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 here = Path(__file__).resolve().parent
@@ -16,12 +17,29 @@ with tempfile.TemporaryDirectory() as tmp:
     (root / "shop/.env").write_text("API_KEY=abc\nAPP_NAME=shop\nDB=mysql://u:p@h/x\nEMPTY_TOKEN=\n")
     (root / "shop/auth.json").write_text(json.dumps({"http-basic": {"repo.x": {"password": "pw"}}}))
     (root / "shop/app/etc/env.php").write_text("<?php return ['crypt' => ['key' => 'k1'], 'mode' => 'dev'];")
+    for i, code in enumerate(["['a' => touch($argv[1] . '.ran')]", "'touch'(__FILE__ . '.ran')", "['touch'][0]('%s.ran')", "`touch %s.ran`", '"${x}"']):
+        evil = root / f"evil{i}/app/etc/env.php"
+        evil.parent.mkdir(parents=True)
+        evil.write_text("<?php return " + code.replace("%s", str(evil)) + ";")
     (root / "broken").mkdir()
     (root / "broken/auth.json").write_text("{")
     kb.ROOTS = [root]
     assert kb.project_secrets() == {
         "shop/.env:API_KEY": "abc", "shop/.env:DB": "mysql://u:p@h/x",
         "shop/auth.json:http-basic.repo.x.password": "pw", "shop/app/etc/env.php:crypt.key": "k1"}
+    assert not list(root.rglob("*.ran"))
+
+    kb.HOME, kb.TOKEN_FILE = Path(tmp), Path(tmp) / ".ui-token"
+    with ThreadPoolExecutor(16) as pool:
+        tokens = set(pool.map(lambda _: kb.ui_token(), range(200)))
+    assert len(tokens) == 1 and len(tokens.pop()) >= 32 and kb.TOKEN_FILE.stat().st_mode & 0o77 == 0
+    kb.TOKEN_FILE.write_text("")
+    try:
+        kb.ui_token()
+        raise AssertionError("an empty token was accepted")
+    except SystemExit:
+        pass
+    kb.HOME = here
 
 name = "kb-selftest/item"
 run = lambda *a, **k: subprocess.run([str(here / "kb"), *a], capture_output=True, text=True, **k)
